@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,23 +15,37 @@ import withAuth from '@/hoc/withAuth';
 import { formatDate } from '@/lib/utils';
 
 
-const CategorySelector = ({ categories, categoryId, onCategoryChange }) => (
-    <Select value={categoryId} onValueChange={onCategoryChange}>
-        <SelectTrigger className="w-[240px] h-10 rounded-md border border-[#957139]">
-            <SelectValue placeholder="Select Category" />
-        </SelectTrigger>
-        <SelectContent>
-            {categories.map(category => (
-                <SelectItem key={category.id} value={category.id}>
-                    <div className="flex items-center">
-                        <Circle className="w-4 h-4 mr-2" fill={category.color} strokeWidth={0} />
-                        {category.name}
+const CategorySelector = ({ categories, categoryId, onCategoryChange, onCategoryCreate }) => {
+    const [isOpen, setIsOpen] = useState(false)
+    const handleCreateCategory = () => {
+        setIsOpen(false)
+        onCategoryCreate()
+    }
+    return (
+        <>
+            <Select value={categoryId} onValueChange={onCategoryChange} open={isOpen} onOpenChange={setIsOpen}>
+                <SelectTrigger className="w-[240px] h-10 rounded-md border border-[#957139]">
+                    <SelectValue placeholder="Select Category" />
+                </SelectTrigger>
+                <SelectContent>
+                    {categories.map(category => (
+                        <SelectItem key={category.id} value={category.id}>
+                            <div className="flex items-center">
+                                <Circle className="w-4 h-4 mr-2" fill={category.color} strokeWidth={0} />
+                                {category.name}
+                            </div>
+                        </SelectItem>
+                    ))}
+                    <div key="create-new-category" onClick={handleCreateCategory} className="cursor-pointer border-t border-black-200 pt-2 hover:bg-gray-50">
+                        <div className="flex items-center pl-2">
+                            + Create New Category
+                        </div>
                     </div>
-                </SelectItem>
-            ))}
-        </SelectContent>
-    </Select>
-)
+                </SelectContent>
+            </Select>
+        </>
+    )
+}
 
 const CloseButton = () => {
     const router = useRouter()
@@ -44,9 +59,9 @@ const CloseButton = () => {
     )
 }
 
-const Header = ({ categories, categoryId, onCategoryChange }) => (
+const Header = ({ categories, categoryId, onCategoryChange, onCategoryCreate }) => (
     <header className="flex justify-between items-center mb-4">
-        <CategorySelector categories={categories} categoryId={categoryId} onCategoryChange={onCategoryChange} />
+        <CategorySelector categories={categories} categoryId={categoryId} onCategoryChange={onCategoryChange} onCategoryCreate={onCategoryCreate} />
         <CloseButton />
     </header>
 )
@@ -76,6 +91,51 @@ const NoteCard = ({ color, title, content, onTitleChange, onContentChange, lastE
     </Card>
 )
 
+const NewCategoryModal = ({ onCategoryCreate, onClose }) => {
+    const colors = ['#0000FF', '#008000', '#000000', '#FFA500', '#FF0000', '#800080'];
+    const [name, setName] = useState("")
+    const [color, setColor] = useState(colors[0])
+    const { toast } = useToast()
+
+    const handleCategoryCreate = () => {
+        if (!name) {
+            toast({ title: "Please enter a name for the category", variant: "destructive" })
+            return
+        }
+        if (!color) {
+            toast({ title: "Please select a color for the category", variant: "destructive" })
+            return
+        }
+        onCategoryCreate(name, color)
+    }
+
+    return (
+        <div className="bg-white border rounded-md p-2 absolute left-[50%] top-[50%] w-[400px] p-4">
+            <div className="flex justify-between">
+                <h2 className="text-lg font-bold"> Create New Category </h2>
+                <X className="w-4 h-4 cursor-pointer" onClick={onClose} />
+            </div>
+            <div className="flex flex-col mt-4">
+                <Input placeholder="Enter name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="flex justify-between p-2 mt-4 border rounded-md">
+                {colors.map(colorItem => (
+                    <Circle
+                        key={colorItem}
+                        onClick={() => setColor(colorItem)}
+                        className="flex w-4 h-4 cursor-pointer"
+                        fill={colorItem}
+                        strokeWidth={colorItem === color ? 3 : 0}
+                    />
+                ))}
+            </div>
+            <div className="flex justify-end mt-4">
+                <Button className="bg-[#957139] text-white" onClick={handleCategoryCreate}> Create Category </Button>
+            </div>
+        </div>
+    )
+}
+
 const NoteEditorPage = () => {
 
     // common
@@ -89,6 +149,7 @@ const NoteEditorPage = () => {
     const [lastEdited, setLastEdited] = useState(null)
     const [version, setVersion] = useState(null)
     const [isSaving, setIsSaving] = useState(false)
+    const [displayNewCategoryModal, setDisplayNewCategoryModal] = useState(false)
     const params = useParams()
     const noteId = params.noteId
 
@@ -100,6 +161,37 @@ const NoteEditorPage = () => {
     }
     const handleContentChange = (e) => {
         setContent(e.target.value)
+    }
+
+    const handleDisplayCategoryCreate = () => {
+        setDisplayNewCategoryModal(true)
+    }
+
+    const handleCategoryCreate = async (name, color) => {
+        try {
+            const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/v1/categories/`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Token ${getToken()}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    name: name,
+                    color: color,
+                }),
+            })
+            if (!response.ok) {
+                throw new Error('Failed to create category')
+            }
+            const newCategory = await response.json()
+            if (newCategory) {
+                setDisplayNewCategoryModal(false)
+                setCategories([...categories, newCategory])
+                setCategoryId(newCategory.id)
+            }
+        } catch (error) {
+            console.error('Create category error:', error)
+        }
     }
 
     useEffect(() => {
@@ -220,7 +312,7 @@ const NoteEditorPage = () => {
     return (
         <div className="bg-[#faf1e3] h-screen flex flex-col">
             <div className="px-4 md:px-8 lg:px-12 pt-4 md:pt-8 lg:pt-12">
-                <Header categories={categories} categoryId={categoryId} onCategoryChange={handleCategoryIdChange} />
+                <Header categories={categories} categoryId={categoryId} onCategoryChange={handleCategoryIdChange} onCategoryCreate={handleDisplayCategoryCreate} />
             </div>
             <div className="px-4 md:px-8 lg:px-12 pb-4 md:pb-8 lg:pb-12 flex-1">
                 <NoteCard
@@ -232,6 +324,9 @@ const NoteEditorPage = () => {
                     lastEdited={lastEdited}
                     isSaving={isSaving}
                 />
+            </div>
+            <div>
+                {displayNewCategoryModal && <NewCategoryModal onCategoryCreate={handleCategoryCreate} onClose={() => setDisplayNewCategoryModal(false)}/>}
             </div>
         </div>
     )

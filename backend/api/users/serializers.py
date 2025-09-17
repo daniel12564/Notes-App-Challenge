@@ -81,11 +81,20 @@ class CategorySerializer(serializers.ModelSerializer):
     """
 
     note_count = serializers.ReadOnlyField()
+    name = serializers.CharField(required=True)
+    color = serializers.CharField(required=True)
 
     class Meta:
         model = Category
         fields = ('id', 'name', 'color', 'note_count')
         read_only_fields = ('id', 'note_count')
+
+    def validate(self, data):
+        validated_data = data
+        request = self.context.get('request')
+        if request:
+            validated_data['user'] = request.user
+        return validated_data
 
     def create(self, validated_data):
         """

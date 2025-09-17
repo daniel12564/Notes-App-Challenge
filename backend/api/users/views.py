@@ -1,3 +1,5 @@
+from django.db.models import Q
+
 from rest_framework import viewsets, mixins, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.decorators import action
@@ -86,4 +88,4 @@ class CategoryViewSet(viewsets.ModelViewSet):
         """
         Filter queryset to return only user's categories.
         """
-        return Category.objects.all()
+        return Category.objects.filter(Q(user=self.request.user) | Q(user__isnull=True))

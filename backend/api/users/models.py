@@ -83,6 +83,9 @@ class Category(models.Model):
         max_length=7,
         validators=[validate_hex_color]
     )
+    user = models.ForeignKey(
+        "User", blank=True, null=True, on_delete=models.CASCADE
+    )
 
     class Meta:
         verbose_name_plural = 'Categories'
